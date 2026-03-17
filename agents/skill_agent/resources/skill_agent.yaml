@@ -1,0 +1,15 @@
+agent_name: skill_agent
+agent_type: execution_support
+enabled: true
+provider: openai
+model: gpt-4.1-mini
+runtime_entry: ../runtime_entry.mjs
+timeout_seconds: 30
+retries: 1
+contracts:
+  - OC_AGENT_INVOKE_REQUEST_V1
+  - OC_AGENT_INVOKE_RESULT_V1
+capabilities:
+  - notification
+  - retrieval
+  - execution_support

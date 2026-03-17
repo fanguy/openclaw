@@ -12,6 +12,8 @@ import { resolveAgentAvatar } from "../agents/identity-avatar.js";
 import { CANVAS_WS_PATH, handleA2uiHttpRequest } from "../canvas-host/a2ui.js";
 import type { CanvasHostHandler } from "../canvas-host/server.js";
 import { loadConfig } from "../config/config.js";
+import { getHostedOpenClawRuntimeStatus } from "../gatca/runtime/host-runtime.js";
+import { OPENCLAW_RUNTIME_STATUS_PATH } from "../gatca/runtime/interface-boundary.js";
 import type { createSubsystemLogger } from "../logging/subsystem.js";
 import { handleSlackHttpRequest } from "../plugin-sdk/slack.js";
 import { safeEqualSecret } from "../security/secret-equal.js";
@@ -253,6 +255,81 @@ async function handleGatewayProbeRequest(
   }
   res.statusCode = statusCode;
   res.end(method === "HEAD" ? undefined : body);
+  return true;
+}
+
+function getQueryToken(req: IncomingMessage): string | undefined {
+  const token = new URL(req.url ?? "/", "http://localhost").searchParams.get("token")?.trim();
+  return token || undefined;
+}
+
+async function authorizeGatcaRuntimeStatusRequest(params: {
+  req: IncomingMessage;
+  res: ServerResponse;
+  resolvedAuth: ResolvedGatewayAuth;
+  trustedProxies: string[];
+  allowRealIpFallback: boolean;
+  rateLimiter?: AuthRateLimiter;
+}): Promise<boolean> {
+  if (isLocalDirectRequest(params.req, params.trustedProxies, params.allowRealIpFallback)) {
+    return true;
+  }
+
+  const token = getBearerToken(params.req) ?? getQueryToken(params.req);
+  const authResult = await authorizeHttpGatewayConnect({
+    auth: params.resolvedAuth,
+    connectAuth: token ? { token, password: token } : null,
+    req: params.req,
+    trustedProxies: params.trustedProxies,
+    allowRealIpFallback: params.allowRealIpFallback,
+    rateLimiter: params.rateLimiter,
+  });
+  if (!authResult.ok) {
+    sendGatewayAuthFailure(params.res, authResult);
+    return false;
+  }
+  return true;
+}
+
+async function handleGatcaRuntimeStatusRequest(params: {
+  req: IncomingMessage;
+  res: ServerResponse;
+  requestPath: string;
+  resolvedAuth: ResolvedGatewayAuth;
+  trustedProxies: string[];
+  allowRealIpFallback: boolean;
+  rateLimiter?: AuthRateLimiter;
+}): Promise<boolean> {
+  if (params.requestPath !== OPENCLAW_RUNTIME_STATUS_PATH) {
+    return false;
+  }
+
+  const method = (params.req.method ?? "GET").toUpperCase();
+  if (method !== "GET" && method !== "HEAD") {
+    params.res.statusCode = 405;
+    params.res.setHeader("Allow", "GET, HEAD");
+    params.res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    params.res.end("Method Not Allowed");
+    return true;
+  }
+
+  const authorized = await authorizeGatcaRuntimeStatusRequest({
+    req: params.req,
+    res: params.res,
+    resolvedAuth: params.resolvedAuth,
+    trustedProxies: params.trustedProxies,
+    allowRealIpFallback: params.allowRealIpFallback,
+    rateLimiter: params.rateLimiter,
+  });
+  if (!authorized) {
+    return true;
+  }
+
+  const status = await getHostedOpenClawRuntimeStatus();
+  params.res.statusCode = 200;
+  params.res.setHeader("Content-Type", "application/json; charset=utf-8");
+  params.res.setHeader("Cache-Control", "no-store");
+  params.res.end(method === "HEAD" ? undefined : JSON.stringify(status));
   return true;
 }
 
@@ -791,6 +868,19 @@ export function createGatewayHttpServer(opts: {
           run: () => handleHooksRequest(req, res),
         },
         {
+          name: "gatca-runtime-status",
+          run: () =>
+            handleGatcaRuntimeStatusRequest({
+              req,
+              res,
+              requestPath,
+              resolvedAuth,
+              trustedProxies,
+              allowRealIpFallback,
+              rateLimiter,
+            }),
+        },
+        {
           name: "tools-invoke",
           run: () =>
             handleToolsInvokeHttpRequest(req, res, {
@@ -924,7 +1014,22 @@ export function createGatewayHttpServer(opts: {
       res.statusCode = 404;
       res.setHeader("Content-Type", "text/plain; charset=utf-8");
       res.end("Not Found");
-    } catch {
+    } catch (error) {
+      console.error(
+        "[gateway/http] request failed",
+        JSON.stringify({
+          method: req.method ?? "GET",
+          url: req.url ?? "/",
+          error:
+            error instanceof Error
+              ? {
+                  name: error.name,
+                  message: error.message,
+                  stack: error.stack,
+                }
+              : String(error),
+        }),
+      );
       res.statusCode = 500;
       res.setHeader("Content-Type", "text/plain; charset=utf-8");
       res.end("Internal Server Error");
