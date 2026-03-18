@@ -768,6 +768,7 @@ export const AgentEntrySchema = z
   .object({
     id: z.string(),
     default: z.boolean().optional(),
+    extraSystemPrompt: z.string().optional(),
     name: z.string().optional(),
     workspace: z.string().optional(),
     agentDir: z.string().optional(),

@@ -1,6 +1,7 @@
 import type { AgentTool } from "@mariozechner/pi-agent-core";
 import { resolveSessionAgentIds } from "../../agents/agent-scope.js";
 import { resolveBootstrapContextForRun } from "../../agents/bootstrap-files.js";
+import { resolveConfiguredAgentExtraSystemPrompt } from "../../agents/extra-system-prompt.js";
 import { resolveDefaultModelForAgent } from "../../agents/model-selection.js";
 import type { EmbeddedContextFile } from "../../agents/pi-embedded-helpers.js";
 import { createOpenClawCodingTools } from "../../agents/pi-tools.js";
@@ -78,6 +79,10 @@ export async function resolveCommandsSystemPromptBundle(
     config: params.cfg,
     agentId: params.agentId,
   });
+  const configuredExtraSystemPrompt = resolveConfiguredAgentExtraSystemPrompt({
+    cfg: params.cfg,
+    agentId: sessionAgentId,
+  });
   const defaultModelRef = resolveDefaultModelForAgent({
     cfg: params.cfg,
     agentId: sessionAgentId,
@@ -114,7 +119,7 @@ export async function resolveCommandsSystemPromptBundle(
     workspaceDir,
     defaultThinkLevel: params.resolvedThinkLevel,
     reasoningLevel: params.resolvedReasoningLevel,
-    extraSystemPrompt: undefined,
+    extraSystemPrompt: configuredExtraSystemPrompt,
     ownerNumbers: undefined,
     reasoningTagHint: false,
     toolNames,

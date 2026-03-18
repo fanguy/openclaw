@@ -1,4 +1,8 @@
 import {
+  createEnvOpenClawDialogHandoffDispatcher,
+  type OpenClawDialogHandoffDispatcher,
+} from "./handoff-dispatcher.js";
+import {
   BC_INGEST_REQUEST_VERSION,
   OC_DIALOG_AGENT_HANDOFF_VERSION,
 } from "./interface-boundary.js";
@@ -79,17 +83,39 @@ function inferIntent(
   const normalizedInput = userInput.toLowerCase();
   const targetFloor =
     typeof extractedEntities.target_floor === "number" ? extractedEntities.target_floor : null;
+  const sourceFloor =
+    typeof extractedEntities.source_floor === "number" ? extractedEntities.source_floor : null;
   const deliverIntent = normalizedInput.includes("deliver");
-  const intentType = deliverIntent ? "deliver_package" : "unknown";
+  const retrieveIntent =
+    normalizedInput.includes("retrieve") ||
+    normalizedInput.includes("fetch") ||
+    normalizedInput.includes("pick up") ||
+    normalizedInput.includes("pickup") ||
+    normalizedInput.includes("拿") ||
+    normalizedInput.includes("取");
+  const intentType = deliverIntent
+    ? "deliver_package"
+    : retrieveIntent
+      ? "retrieve_package"
+      : "unknown";
+  const clarificationRequired =
+    (deliverIntent && targetFloor === null) || (retrieveIntent && sourceFloor === null);
 
   return {
     intent_type: intentType,
     entities: extractedEntities,
-    parameters: {
-      target_floor: targetFloor,
-    },
-    confidence: deliverIntent ? 0.92 : 0.35,
-    clarification_required: deliverIntent && targetFloor === null,
+    parameters:
+      intentType === "deliver_package"
+        ? {
+            target_floor: targetFloor,
+          }
+        : intentType === "retrieve_package"
+          ? {
+              source_floor: sourceFloor,
+            }
+          : {},
+    confidence: deliverIntent || retrieveIntent ? 0.92 : 0.35,
+    clarification_required: clarificationRequired,
   };
 }
 
@@ -98,16 +124,26 @@ function buildReplyMessage(params: {
   clarificationRequired: boolean;
   handoffReady: boolean;
   extractedEntities: Record<string, unknown>;
+  parsedIntent: Record<string, unknown>;
   basePayload: Record<string, unknown>;
 }): string {
   if (params.clarificationRequired) {
+    const intentType = readString(params.parsedIntent.intent_type);
+    if (intentType === "retrieve_package") {
+      return "Which floor should I retrieve the package from?";
+    }
     return "Which floor should I deliver the package to?";
   }
   if (params.handoffReady) {
+    const intentType = readString(params.parsedIntent.intent_type);
     const floor =
       readDisplayString(params.extractedEntities.location) ??
+      readDisplayString(params.extractedEntities.source_floor) ??
       readDisplayString(params.extractedEntities.target_floor) ??
       "target";
+    if (intentType === "retrieve_package") {
+      return `Acknowledged. Preparing handoff to retrieve the package from ${floor}.`;
+    }
     return `Acknowledged. Preparing handoff for delivery to ${floor}.`;
   }
   const explicitReply =
@@ -185,6 +221,10 @@ function normalizeDialogResult(params: {
       : !clarificationRequired &&
         parsedIntent.intent_type === "deliver_package" &&
         handoffPayload !== null;
+  const normalizedParsedIntent = {
+    ...parsedIntent,
+    clarification_required: clarificationRequired,
+  };
 
   return {
     ...params.basePayload,
@@ -193,14 +233,15 @@ function normalizeDialogResult(params: {
       clarificationRequired,
       handoffReady,
       extractedEntities,
+      parsedIntent,
       basePayload: params.basePayload,
     }),
     clarification_required: clarificationRequired,
-    parsed_intent: parsedIntent,
+    parsed_intent: normalizedParsedIntent,
     extracted_entities: extractedEntities,
     handoff_ready: handoffReady,
     handoff_payload: handoffReady ? handoffPayload : null,
-    intent: parsedIntent,
+    intent: normalizedParsedIntent,
   };
 }
 
@@ -208,28 +249,37 @@ export function applyOpenClawRuntimeBuiltins(params: {
   config: OpenClawAgentConfig;
   agent: OpenClawRuntimeAgent;
   logger?: OpenClawRuntimeLogger;
+  handoffDispatcher?: OpenClawDialogHandoffDispatcher;
 }): OpenClawRuntimeAgent {
   if (params.config.agent_type !== "dialog") {
     return params.agent;
   }
+  const handoffDispatcher =
+    params.handoffDispatcher ?? createEnvOpenClawDialogHandoffDispatcher({ logger: params.logger });
 
   return {
     async invoke(context: OpenClawRuntimeAgentContext): Promise<Record<string, unknown>> {
       const basePayload = await params.agent.invoke(context);
+      const normalized = !isRecord(basePayload)
+        ? normalizeDialogResult({
+            request: context.request,
+            basePayload: {},
+          })
+        : normalizeDialogResult({
+            request: context.request,
+            basePayload,
+          });
+      if (normalized.handoff_ready && normalized.handoff_payload) {
+        normalized.bridge_dispatch = await handoffDispatcher.dispatch(normalized.handoff_payload);
+      }
       if (!isRecord(basePayload)) {
         params.logger?.warn?.("openclaw dialog agent returned non-object payload", {
           agent_name: params.config.agent_name,
           request_id: context.request.request_id,
         });
-        return normalizeDialogResult({
-          request: context.request,
-          basePayload: {},
-        });
+        return normalized;
       }
-      return normalizeDialogResult({
-        request: context.request,
-        basePayload,
-      });
+      return normalized;
     },
   };
 }

@@ -11,6 +11,7 @@ import { createBrowserTool } from "./tools/browser-tool.js";
 import { createCanvasTool } from "./tools/canvas-tool.js";
 import type { AnyAgentTool } from "./tools/common.js";
 import { createCronTool } from "./tools/cron-tool.js";
+import { createDialogAgentRuntimeTool } from "./tools/dialog-agent-runtime-tool.js";
 import { createGatewayTool } from "./tools/gateway-tool.js";
 import { createImageTool } from "./tools/image-tool.js";
 import { createMessageTool } from "./tools/message-tool.js";
@@ -166,6 +167,12 @@ export function createOpenClawTools(
     createGatewayTool({
       agentSessionKey: options?.agentSessionKey,
       config: options?.config,
+    }),
+    createDialogAgentRuntimeTool({
+      agentSessionKey: options?.agentSessionKey,
+      agentChannel: options?.agentChannel,
+      requesterSenderId: options?.requesterSenderId ?? undefined,
+      sessionId: options?.sessionId,
     }),
     createAgentsListTool({
       agentSessionKey: options?.agentSessionKey,

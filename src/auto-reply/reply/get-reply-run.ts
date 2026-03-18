@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { resolveSessionAuthProfileOverride } from "../../agents/auth-profiles/session-override.js";
 import type { ExecToolDefaults } from "../../agents/bash-tools.js";
+import { resolveConfiguredAgentExtraSystemPrompt } from "../../agents/extra-system-prompt.js";
 import { resolveFastModeState } from "../../agents/fast-mode.js";
 import {
   abortEmbeddedPiRun,
@@ -265,10 +266,15 @@ export async function runPreparedReply(
       })
     : "";
   const groupSystemPrompt = sessionCtx.GroupSystemPrompt?.trim() ?? "";
+  const configuredExtraSystemPrompt = resolveConfiguredAgentExtraSystemPrompt({
+    cfg,
+    agentId,
+  });
   const inboundMetaPrompt = buildInboundMetaSystemPrompt(
     isNewSession ? sessionCtx : { ...sessionCtx, ThreadStarterBody: undefined },
   );
   const extraSystemPromptParts = [
+    configuredExtraSystemPrompt,
     inboundMetaPrompt,
     groupChatContext,
     groupIntro,

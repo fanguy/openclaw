@@ -4,6 +4,11 @@ export {
   parseOpenClawAgentConfig,
 } from "./config-loader.js";
 export { applyOpenClawRuntimeBuiltins } from "./builtins.js";
+export {
+  createEnvOpenClawDialogHandoffDispatcher,
+  type OpenClawDialogHandoffDispatchResult,
+  type OpenClawDialogHandoffDispatcher,
+} from "./handoff-dispatcher.js";
 export { loadExternalOpenClawAgent, resolveExternalAgentEntry } from "./external-loader.js";
 export {
   getHostedOpenClawRuntime,

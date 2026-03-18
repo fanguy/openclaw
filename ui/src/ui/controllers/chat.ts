@@ -268,15 +268,19 @@ export function handleChatEvent(state: ChatState, payload?: ChatEventPayload) {
     return null;
   }
 
-  // Final from another run (e.g. sub-agent announce): refresh history to show new message.
-  // See https://github.com/openclaw/openclaw/issues/1909
+  // Final from another run (for example a follow-up run after sessions_yield)
+  // should also end the visible pending turn in the UI. Otherwise the control
+  // UI can keep spinning forever even though the user-facing completion already
+  // arrived as a sibling run event.
   if (payload.runId && state.chatRunId && payload.runId !== state.chatRunId) {
     if (payload.state === "final") {
       const finalMessage = normalizeFinalAssistantMessage(payload.message);
       if (finalMessage && !isAssistantSilentReply(finalMessage)) {
         state.chatMessages = [...state.chatMessages, finalMessage];
-        return null;
       }
+      state.chatRunId = null;
+      state.chatStream = null;
+      state.chatStreamStartedAt = null;
       return "final";
     }
     return null;

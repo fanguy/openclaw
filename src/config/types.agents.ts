@@ -61,6 +61,8 @@ export type AgentBinding = AgentRouteBinding | AgentAcpBinding;
 export type AgentConfig = {
   id: string;
   default?: boolean;
+  /** Extra system prompt instructions appended to this agent's generic prompt. */
+  extraSystemPrompt?: string;
   name?: string;
   workspace?: string;
   agentDir?: string;

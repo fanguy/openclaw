@@ -102,6 +102,13 @@ export type OpenClawDialogStructuredResult = {
   handoff_ready: boolean;
   handoff_payload: OpenClawDialogHandoffPayload | null;
   intent?: Record<string, unknown>;
+  bridge_dispatch?: {
+    status: "disabled" | "success" | "error";
+    endpoint?: string;
+    http_status?: number;
+    response_body?: unknown;
+    error?: string;
+  };
 };
 
 export type OpenClawRuntimeAgentContext = {

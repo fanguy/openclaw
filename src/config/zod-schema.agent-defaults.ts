@@ -16,6 +16,7 @@ import {
 
 export const AgentDefaultsSchema = z
   .object({
+    extraSystemPrompt: z.string().optional(),
     model: AgentModelSchema.optional(),
     imageModel: AgentModelSchema.optional(),
     imageGenerationModel: AgentModelSchema.optional(),

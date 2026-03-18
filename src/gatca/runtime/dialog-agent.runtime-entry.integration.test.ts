@@ -71,6 +71,7 @@ describe("gatca dialog agent host runtime integration", () => {
       reply_message: "Which floor should I deliver the package to?",
       parsed_intent: {
         intent_type: "deliver_package",
+        clarification_required: true,
       },
       extracted_entities: {
         action: "deliver",
@@ -126,6 +127,94 @@ describe("gatca dialog agent host runtime integration", () => {
         user_input: "deliver package to 3F",
       },
       reply_message: "Acknowledged. Preparing handoff for delivery to 3F.",
+    });
+  });
+
+  it("returns a handoff-ready payload for Chinese retrieval requests with a resolved floor", async () => {
+    const runtime = await initializeOpenClawRuntime({
+      allow_missing_agents_root: false,
+    });
+
+    const result = await runtime.invoke({
+      contract_version: OC_AGENT_INVOKE_REQUEST_VERSION,
+      request_id: "req-fetch-zh",
+      agent_name: "dialog_agent",
+      conversation_id: "conv-zh-1",
+      trace_id: "trace-zh-1",
+      input: {
+        identity_id: "user_101",
+        channel: "webchat",
+        user_input: "幫我去一樓拿包裹",
+        session_context: {
+          locale: "zh-TW",
+        },
+      },
+      capability: "conversation",
+      caller_subsystem: "OPENCLAW_MAIN_ORCHESTRATOR",
+    });
+
+    expect(result.status).toBe("success");
+    expect(result.result).toMatchObject({
+      clarification_required: false,
+      handoff_ready: true,
+      reply_message: "Acknowledged. Preparing handoff to retrieve the package from 1F.",
+      parsed_intent: {
+        intent_type: "retrieve_package",
+        clarification_required: false,
+        parameters: {
+          source_floor: 1,
+        },
+      },
+      extracted_entities: {
+        action: "retrieve",
+        item: "package",
+        source_floor: 1,
+      },
+      handoff_payload: {
+        identity_id: "user_101",
+        conversation_id: "conv-zh-1",
+        trace_id: "trace-zh-1",
+        channel: "webchat",
+        user_input: "幫我去一樓拿包裹",
+      },
+    });
+  });
+
+  it("keeps clarification_required consistent between top-level and parsed_intent for retrieval clarifications", async () => {
+    const runtime = await initializeOpenClawRuntime({
+      allow_missing_agents_root: false,
+    });
+
+    const result = await runtime.invoke({
+      contract_version: OC_AGENT_INVOKE_REQUEST_VERSION,
+      request_id: "req-fetch-clarify-zh",
+      agent_name: "dialog_agent",
+      conversation_id: "conv-zh-clarify-1",
+      trace_id: "trace-zh-clarify-1",
+      input: {
+        identity_id: "user_102",
+        channel: "webchat",
+        user_input: "幫我拿包裹",
+        session_context: {
+          locale: "zh-TW",
+        },
+      },
+      capability: "conversation",
+      caller_subsystem: "OPENCLAW_MAIN_ORCHESTRATOR",
+    });
+
+    expect(result.status).toBe("success");
+    expect(result.result).toMatchObject({
+      clarification_required: true,
+      handoff_ready: false,
+      reply_message: "Which floor should I retrieve the package from?",
+      parsed_intent: {
+        intent_type: "retrieve_package",
+        clarification_required: true,
+        parameters: {
+          source_floor: null,
+        },
+      },
     });
   });
 });

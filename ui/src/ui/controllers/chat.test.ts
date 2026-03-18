@@ -78,7 +78,7 @@ describe("handleChatEvent", () => {
     expect(state.chatStream).toBe("Hello");
   });
 
-  it("appends final payload from another run without clearing active stream", () => {
+  it("appends final payload from another run and clears the active pending turn", () => {
     const state = createState({
       sessionKey: "main",
       chatRunId: "run-user",
@@ -94,15 +94,15 @@ describe("handleChatEvent", () => {
         content: [{ type: "text", text: "Sub-agent findings" }],
       },
     };
-    expect(handleChatEvent(state, payload)).toBe(null);
-    expect(state.chatRunId).toBe("run-user");
-    expect(state.chatStream).toBe("Working...");
-    expect(state.chatStreamStartedAt).toBe(123);
+    expect(handleChatEvent(state, payload)).toBe("final");
+    expect(state.chatRunId).toBe(null);
+    expect(state.chatStream).toBe(null);
+    expect(state.chatStreamStartedAt).toBe(null);
     expect(state.chatMessages).toHaveLength(1);
     expect(state.chatMessages[0]).toEqual(payload.message);
   });
 
-  it("drops NO_REPLY final payload from another run without clearing active stream", () => {
+  it("drops NO_REPLY final payload from another run and still clears the active pending turn", () => {
     const state = createState({
       sessionKey: "main",
       chatRunId: "run-user",
@@ -120,9 +120,9 @@ describe("handleChatEvent", () => {
     };
 
     expect(handleChatEvent(state, payload)).toBe("final");
-    expect(state.chatRunId).toBe("run-user");
-    expect(state.chatStream).toBe("Working...");
-    expect(state.chatStreamStartedAt).toBe(123);
+    expect(state.chatRunId).toBe(null);
+    expect(state.chatStream).toBe(null);
+    expect(state.chatStreamStartedAt).toBe(null);
     expect(state.chatMessages).toEqual([]);
   });
 
@@ -139,7 +139,9 @@ describe("handleChatEvent", () => {
       state: "final",
     };
     expect(handleChatEvent(state, payload)).toBe("final");
-    expect(state.chatRunId).toBe("run-user");
+    expect(state.chatRunId).toBe(null);
+    expect(state.chatStream).toBe(null);
+    expect(state.chatStreamStartedAt).toBe(null);
     expect(state.chatMessages).toEqual([]);
   });
 
@@ -394,8 +396,9 @@ describe("handleChatEvent", () => {
 
     expect(handleChatEvent(state, payload)).toBe("final");
     expect(state.chatMessages).toEqual([]);
-    expect(state.chatRunId).toBe("run-user");
-    expect(state.chatStream).toBe("Working...");
+    expect(state.chatRunId).toBe(null);
+    expect(state.chatStream).toBe(null);
+    expect(state.chatStreamStartedAt).toBe(null);
   });
 
   it("drops NO_REPLY final payload from own run", () => {

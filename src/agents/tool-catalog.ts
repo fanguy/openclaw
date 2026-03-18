@@ -210,6 +210,14 @@ const CORE_TOOL_DEFINITIONS: CoreToolDefinition[] = [
     includeInOpenClawGroup: true,
   },
   {
+    id: "dialog_agent_runtime",
+    label: "dialog_agent_runtime",
+    description: "Invoke hosted GATCA dialog runtime",
+    sectionId: "agents",
+    profiles: [],
+    includeInOpenClawGroup: true,
+  },
+  {
     id: "nodes",
     label: "nodes",
     description: "Nodes + devices",
